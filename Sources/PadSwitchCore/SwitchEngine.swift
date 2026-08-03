@@ -123,12 +123,21 @@ public struct SwitchEngine: Sendable {
     /// ペアリング→接続→確認を検証付きでリトライする。
     /// 解除直後の1回目のペアリングは失敗しやすいため、リトライが本質的に必要。
     /// 接続確認は一度 true が出ても、瞬断していないか少し待ってから再確認する。
+    /// ペアリングは一度成功したらそのセッション内では再実行しない。瞬断のたびに
+    /// 再ペアリングすると、ボンディング済みデバイスの再接続処理と競合し、
+    /// 接続直後にまた切れる不安定さの原因になる。
     func pairAndConnect(on endpoint: any PadEndpoint, address: String) async throws {
         var lastError: Error = PadError.timeout("\(endpoint.label) とペアリングできませんでした")
+        var paired = false
         for attempt in 1...connectRetries {
-            report("\(endpoint.label) にペアリング中…(\(attempt)/\(connectRetries)回目)")
+            report(paired
+                ? "\(endpoint.label) への接続を再試行中…(\(attempt)/\(connectRetries)回目)"
+                : "\(endpoint.label) にペアリング中…(\(attempt)/\(connectRetries)回目)")
             do {
-                try await endpoint.pair(address)
+                if !paired {
+                    try await endpoint.pair(address)
+                    paired = true
+                }
                 try await endpoint.connect(address)
                 if try await endpoint.isConnected(address) {
                     if stabilityCheckDelay > 0 {

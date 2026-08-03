@@ -232,7 +232,10 @@ final class SwitchEngineTests: XCTestCase {
         let location = try await engine.handoff(address)
 
         XCTAssertEqual(location, .away)
-        XCTAssertEqual(remote.pairCalls, 3)
+        // 瞬断のたびに再ペアリングすると再接続処理と競合して不安定になるため、
+        // ペアリングは初回成功後は再実行せず、接続の再試行だけを繰り返す
+        XCTAssertEqual(remote.pairCalls, 1)
+        XCTAssertEqual(remote.connectCalls, 3)
         XCTAssertTrue(remote.connected)
     }
 
