@@ -88,40 +88,25 @@ public struct SwitchEngine: Sendable {
         }
     }
 
-    /// 取る: 相手がペアリング解除(到達不可なら発見可能モードを期待して続行)
-    /// → ローカルがペアリングして接続(リトライ)。失敗したら相手に戻して復旧。
+    /// 取る: 相手 Mac 自身に「こちらへ渡す」(release→ペアリング)処理を実行してもらう。
+    ///
+    /// 新規ペアリングはローカルで直接実行すると不安定(相手 Mac 側で実行したときだけ
+    /// 安定して成功する)ことを実機検証で確認したため、こちらで直接ペアリングはせず、
+    /// 常に相手 Mac の handoff に任せる。失敗した場合の復旧(相手に戻す)も、相手側の
+    /// handoff が自分自身に対してすでに行っているため、ここでは何もしなくてよい。
     public func take(_ address: String) async throws -> Location {
-        var remoteReleased = true
-        report("\(remote.label) の接続を解除中…")
-        do {
-            try await remote.release(address)
-        } catch let error as PadError {
-            // 相手に到達できなくても、トラックパッドが発見可能(電源入れ直し直後など)なら取れる
-            if case .unreachable = error {
-                remoteReleased = false
-                report("\(remote.label) に到達できないため、発見可能モードと仮定して続行します…")
-            } else {
-                throw error
-            }
+        report("\(remote.label) から渡してもらっています…")
+        try await remote.give(address)
+        guard try await local.isConnected(address) else {
+            throw PadError.timeout("\(remote.label) から渡されたはずですが、\(local.label) への接続を確認できませんでした。")
         }
-
-        do {
-            try await pairAndConnect(on: local, address: address)
-            return .here
-        } catch {
-            let reason = describe(error)
-            if remoteReleased {
-                report("\(local.label) への切り替えに失敗したため、\(remote.label) に戻しています…")
-                if await recover(on: remote, address: address) {
-                    throw PadError.timeout("\(remote.label) → \(local.label) の切り替えに失敗したため、トラックパッドを \(remote.label) に戻しました。原因: \(reason)")
-                }
-            }
-            throw PadError.timeout("\(remote.label) → \(local.label) の切り替えに失敗しました。トラックパッドの電源を入れ直してから、もう一度「このMacに接続する」を実行してください。原因: \(reason)")
-        }
+        report("\(local.label) への接続を確認しました")
+        return .here
     }
 
     /// ペアリング→接続→確認を検証付きでリトライする。
     /// 解除直後の1回目のペアリングは失敗しやすいため、リトライが本質的に必要。
+    /// 瞬断後は connect() だけでは復活せず再ペアリングが必要なため、毎回ペアリングし直す。
     /// 接続確認は一度 true が出ても、瞬断していないか少し待ってから再確認する。
     func pairAndConnect(on endpoint: any PadEndpoint, address: String) async throws {
         var lastError: Error = PadError.timeout("\(endpoint.label) とペアリングできませんでした")

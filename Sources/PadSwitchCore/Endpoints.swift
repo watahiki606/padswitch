@@ -10,6 +10,10 @@ public protocol PadEndpoint: Sendable {
     func pair(_ address: String) async throws
     /// 接続中にペアリング解除してトラックパッドを発見可能モードにする(切り替えの起点)
     func release(_ address: String) async throws
+    /// このエンドポイントに「自分の相手」へ渡す(release → 相手側でペアリング)よう依頼する。
+    /// 新規ペアリングは受け取る側の Mac 上で実行してこそ安定するため、取る側は自分で
+    /// ペアリングせず、常にこの give を相手に依頼する形にしている。
+    func give(_ address: String) async throws
 }
 
 /// この Mac 上での Bluetooth 操作。
@@ -36,6 +40,11 @@ public struct LocalEndpoint: PadEndpoint {
 
     public func release(_ address: String) async throws {
         try await runBlocking { try BluetoothController.release(address) }
+    }
+
+    public func give(_ address: String) async throws {
+        // この Mac 自身には「相手」の概念がなく、SwitchEngine からも呼ばれない
+        throw PadError.commandFailed("この Mac 自身に give は使えません")
     }
 
     private func runBlocking<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
@@ -127,6 +136,16 @@ public struct SSHRemoteEndpoint: PadEndpoint {
         let result = try await run("cli release \(address)", timeout: 20)
         guard result.exitCode == 0 else {
             throw PadError.commandFailed("相手Macでのペアリング解除に失敗: \(result.stderrTrimmed)")
+        }
+    }
+
+    /// 相手 Mac 上で「相手から見た自分の相手(=こちら)」への handoff を実行してもらう。
+    /// リトライ込みの一連の処理(release→pair→接続確認)を相手 Mac 側で完結させるため、
+    /// こちらの処理より長めのタイムアウトを取る。
+    public func give(_ address: String) async throws {
+        let result = try await run("cli give \(address)", timeout: 180)
+        guard result.exitCode == 0 else {
+            throw PadError.commandFailed("相手Macから渡してもらうのに失敗: \(result.stderrTrimmed)")
         }
     }
 }

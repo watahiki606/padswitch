@@ -63,8 +63,21 @@ public enum BluetoothController {
                 "トラックパッドがこのMacとペアリングされていません。トラックパッドの電源を入れ直してからペアリングするか、USB-Cケーブルで一度接続してください"
             )
         }
+        // pair() (IOBluetoothDevicePair) はペアリングと同時に接続も内部で試みている。
+        // ここで即座に openConnection() を呼ぶと二重の接続要求になり、bluetoothd が
+        // ForceDisconnect で強制切断する(実機ログの numAclConnections:2 で確認済み)。
+        // そのため、まず自然な接続確立を少し待ってから openConnection() にフォールバックする。
+        if waitUntilConnected(device, within: 3) { return }
         if tryOpenConnection(device, within: timeout) { return }
         throw PadError.timeout("トラックパッドに接続できませんでした。電源と距離を確認してください")
+    }
+
+    static func waitUntilConnected(_ device: IOBluetoothDevice, within timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !device.isConnected(), Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return device.isConnected()
     }
 
     static func tryOpenConnection(_ device: IOBluetoothDevice, within timeout: TimeInterval) -> Bool {
@@ -83,15 +96,18 @@ public enum BluetoothController {
         let device = try device(for: address)
         if device.isPaired(), device.isConnected() { return }
 
-        do {
-            try performPairing(device, timeout: timeout)
-        } catch {
-            // 古いペアリング情報が邪魔している可能性がある場合のみ、削除して一度だけやり直す。
-            // 先に削除すると、やり直しにも失敗したときにペアリングを失うため後から行う
-            guard device.isPaired() else { throw error }
+        if device.isPaired() {
+            // ペアリング済みだが未接続の場合、IOBluetoothDevicePair は「再接続」を試みる。
+            // このアプリで共有するトラックパッドは iCloud 経由の鍵情報(magic key data)を
+            // 持たないため、再接続がその鍵取得待ちで固まり自前のタイムアウトまで進展しない
+            // ことを実機ログで確認した(ACL接続は成立するが認証が完了しない)。
+            // 再接続を試みず、常に一度ペアリング解除してから新規ペアリングし直す。
             try? unpair(device)
-            try performPairing(device, timeout: timeout)
+            // unpair() は非同期に伝わるため、切断が確定するまで待ってから再試行する。
+            // 待たずに再ペアリングすると、前の試行の後始末と新しい試行が衝突する。
+            _ = waitUntilDisconnected(device, within: 3)
         }
+        try performPairing(device, timeout: timeout)
     }
 
     static func performPairing(_ device: IOBluetoothDevice, timeout: TimeInterval) throws {
@@ -110,9 +126,13 @@ public enum BluetoothController {
         while !delegate.finished, Date() < deadline {
             RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1))
         }
+        // 期限に達して打ち切ったのか、コールバックで自然に完了したのかを stop() の前に確定させる。
+        // stop() 自体がデリゲートにキャンセル扱いの完了を同期的に通知することがあり、
+        // 後から delegate.finished を見ると「タイムアウト」が「ペアリング失敗」に化けてしまう。
+        let timedOut = !delegate.finished
         pairing.stop()
 
-        guard delegate.finished else {
+        guard !timedOut else {
             throw PadError.timeout("ペアリングがタイムアウトしました。トラックパッドの電源と距離を確認してください")
         }
         guard delegate.result == kIOReturnSuccess else {

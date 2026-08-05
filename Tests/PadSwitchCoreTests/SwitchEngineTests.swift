@@ -14,11 +14,17 @@ final class MockEndpoint: PadEndpoint, @unchecked Sendable {
     var unreachable = false
     /// 接続確認の再確認(stabilityCheckDelay後)で false を返す回数。瞬断の再現に使う
     var flapsRemaining = 0
+    /// give() を成功させるまでに失敗させる回数
+    var giveFailuresRemaining = 0
+    /// give() が呼ばれたら接続状態にする相手(take()のテスト用。実際の「相手 Mac が
+    /// こちらへ handoff する」を模している)
+    var givesTo: MockEndpoint?
 
     private(set) var pairCalls = 0
     private(set) var connectCalls = 0
     private(set) var releaseCalls = 0
     private(set) var disconnectCalls = 0
+    private(set) var giveCalls = 0
     private var checksSinceLastConnect = 0
 
     init(label: String, paired: Bool, connected: Bool) {
@@ -76,6 +82,19 @@ final class MockEndpoint: PadEndpoint, @unchecked Sendable {
         paired = false
         connected = false
     }
+
+    func give(_ address: String) async throws {
+        try checkReachable()
+        giveCalls += 1
+        if giveFailuresRemaining > 0 {
+            giveFailuresRemaining -= 1
+            throw PadError.commandFailed("give失敗(テスト)")
+        }
+        paired = false
+        connected = false
+        givesTo?.paired = true
+        givesTo?.connected = true
+    }
 }
 
 /// onProgress コールバックのメッセージを収集するテスト用ヘルパー。
@@ -112,13 +131,13 @@ final class SwitchEngineTests: XCTestCase {
     func testToggleTakesWhenConnectedAway() async throws {
         let local = MockEndpoint(label: "local", paired: false, connected: false)
         let remote = MockEndpoint(label: "remote", paired: true, connected: true)
+        remote.givesTo = local
         let engine = makeEngine(local: local, remote: remote)
 
         let location = try await engine.toggle(address)
 
         XCTAssertEqual(location, .here)
-        XCTAssertEqual(remote.releaseCalls, 1)
-        XCTAssertTrue(local.paired)
+        XCTAssertEqual(remote.giveCalls, 1)
         XCTAssertTrue(local.connected)
         XCTAssertFalse(remote.connected)
     }
@@ -191,35 +210,51 @@ final class SwitchEngineTests: XCTestCase {
         XCTAssertTrue(local.connected)
     }
 
-    func testTakeProceedsWhenRemoteUnreachable() async throws {
-        // 相手Macがスリープしていても、トラックパッドが発見可能なら取れる
+    func testTakeFailsWhenRemoteUnreachable() async throws {
+        // 新規ペアリングは相手 Mac 側に任せる構成のため、相手に到達できなければ取れない
         let local = MockEndpoint(label: "local", paired: false, connected: false)
         let remote = MockEndpoint(label: "remote", paired: true, connected: false)
         remote.unreachable = true
-        let engine = makeEngine(local: local, remote: remote)
-
-        let location = try await engine.take(address)
-
-        XCTAssertEqual(location, .here)
-        XCTAssertTrue(local.connected)
-    }
-
-    func testTakeRecoversToRemoteWhenLocalPairingFails() async throws {
-        let local = MockEndpoint(label: "local", paired: false, connected: false)
-        let remote = MockEndpoint(label: "remote", paired: true, connected: true)
-        local.pairFailuresRemaining = 100
         let engine = makeEngine(local: local, remote: remote)
 
         do {
             _ = try await engine.take(address)
             XCTFail("失敗するはず")
         } catch let error as PadError {
-            guard case .timeout(let message) = error else { return XCTFail("timeout であるべき: \(error)") }
-            XCTAssertTrue(message.contains("戻しました"), "相手側への復旧が伝わるメッセージであるべき: \(message)")
+            guard case .unreachable = error else { return XCTFail("unreachable であるべき: \(error)") }
         }
-        // 相手側にペアリングし直している
-        XCTAssertTrue(remote.paired)
-        XCTAssertTrue(remote.connected)
+        XCTAssertFalse(local.connected)
+    }
+
+    func testTakeFailsWhenGiveFails() async throws {
+        let local = MockEndpoint(label: "local", paired: false, connected: false)
+        let remote = MockEndpoint(label: "remote", paired: true, connected: true)
+        remote.givesTo = local
+        remote.giveFailuresRemaining = 1
+        let engine = makeEngine(local: local, remote: remote)
+
+        do {
+            _ = try await engine.take(address)
+            XCTFail("失敗するはず")
+        } catch let error as PadError {
+            guard case .commandFailed = error else { return XCTFail("commandFailed であるべき: \(error)") }
+        }
+        XCTAssertFalse(local.connected)
+    }
+
+    func testTakeFailsWhenLocalNotConnectedAfterGive() async throws {
+        // give() 自体は成功を返しても、実際にローカルが繋がっていなければ失敗として扱う
+        let local = MockEndpoint(label: "local", paired: false, connected: false)
+        let remote = MockEndpoint(label: "remote", paired: true, connected: true)
+        let engine = makeEngine(local: local, remote: remote)
+
+        do {
+            _ = try await engine.take(address)
+            XCTFail("失敗するはず")
+        } catch let error as PadError {
+            guard case .timeout = error else { return XCTFail("timeout であるべき: \(error)") }
+        }
+        XCTAssertEqual(remote.giveCalls, 1)
     }
 
     func testHandoffRetriesWhenConnectionFlapsAfterStabilityCheck() async throws {
@@ -232,6 +267,7 @@ final class SwitchEngineTests: XCTestCase {
         let location = try await engine.handoff(address)
 
         XCTAssertEqual(location, .away)
+        // 瞬断後は connect() だけでは復活しないため、毎回ペアリングし直す
         XCTAssertEqual(remote.pairCalls, 3)
         XCTAssertTrue(remote.connected)
     }

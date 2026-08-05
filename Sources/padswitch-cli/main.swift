@@ -17,6 +17,7 @@ func usage() -> Never {
       padswitch-cli connect <address>    接続 (必要なら自動でペアリング)
       padswitch-cli pair <address>       ペアリングし直す
       padswitch-cli disconnect <address> 切断
+      padswitch-cli give <address>       この Mac の設定上の相手へ渡す(release→相手でペアリング)
       padswitch-cli selfcheck            Bluetooth権限とペアリング一覧を表示
       padswitch-cli version
     """
@@ -28,6 +29,23 @@ func fail(_ error: Error) -> Never {
     let message = (error as? PadError)?.errorDescription ?? String(describing: error)
     FileHandle.standardError.write(Data((message + "\n").utf8))
     exit(1)
+}
+
+/// main.swift はトップレベルが同期的なため、async な SwitchEngine 呼び出しを
+/// ブロッキングで待ち合わせるための橋渡し。
+func runAsync(_ operation: @escaping () async throws -> Void) throws {
+    let semaphore = DispatchSemaphore(value: 0)
+    var caught: Error?
+    Task {
+        do {
+            try await operation()
+        } catch {
+            caught = error
+        }
+        semaphore.signal()
+    }
+    semaphore.wait()
+    if let caught { throw caught }
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
@@ -105,6 +123,16 @@ case "release":
     do {
         try BluetoothController.release(args[1])
         print("released")
+    } catch {
+        fail(error)
+    }
+
+case "give":
+    guard args.count >= 2 else { usage() }
+    do {
+        let engine = try AppSettings.makeEngine()
+        try runAsync { _ = try await engine.handoff(args[1]) }
+        print("given")
     } catch {
         fail(error)
     }
