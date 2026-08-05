@@ -2,7 +2,10 @@ import Foundation
 
 /// 設定の永続化(UserDefaults)とファイルパス類。
 public enum AppSettings {
-    static let defaults = UserDefaults.standard
+    /// GUIアプリと padswitch-cli(単体実行ファイルで Bundle Identifier を持たない)の
+    /// 両方から同じ設定を読み書きできるよう、UserDefaults.standard ではなく
+    /// バンドルIDを明示したスイートを使う。
+    static let defaults = UserDefaults(suiteName: "com.watahiki.padswitch") ?? .standard
 
     public static var deviceAddress: String? {
         get { defaults.string(forKey: "deviceAddress") }
