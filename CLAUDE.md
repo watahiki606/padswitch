@@ -10,12 +10,9 @@ The repository also contains web apps under `apps/`: `apps/web/` (React SPA on C
 
 ## ワークフロー設計
 
-### 1. Planモードを基本とする
+### 1. 計画
 
-- 3ステップ以上 or アーキテクチャに関わるタスクは必ずPlanモードで開始する
 - 途中でうまくいかなくなったら、無理に進めずすぐに立ち止まって再計画する
-- 構築だけでなく、検証ステップにもPlanモードを使う
-- 曖昧さを減らすため、実装前に詳細な仕様を書く
 
 ### 2. サブエージェント戦略
 
@@ -26,8 +23,8 @@ The repository also contains web apps under `apps/`: `apps/web/` (React SPA on C
 
 ### 3. 自己改善ループ
 
-- ユーザーから修正を受けたら必ず `tasks/lessons.md` にそのパターンを記録する
-- 同じミスを繰り返さないように、自分へのルールを書く
+- ユーザーから修正を受けたら、同じミスを繰り返さないように、まず lint・型・テスト・スクリプトなどの仕組みで防ぐ
+- 仕組みにできない判断だけを `tasks/lessons.md` に書き、失敗した例を添える
 - ミス率が下がるまで、ルールを徹底的に改善し続ける
 - セッション開始時に、そのプロジェクトに関連するlessonsをレビューする
 
@@ -38,30 +35,21 @@ The repository also contains web apps under `apps/`: `apps/web/` (React SPA on C
 - 「スタッフエンジニアはこれを承認するか？」と自問する
 - テストを実行し、ログを確認し、正しく動作することを示す
 
-### 5. エレガントさを追求する（バランスよく）
-
-- 重要な変更をする前に「もっとエレガントな方法はないか？」と一度立ち止まる
-- ハック的な修正に感じたら「今知っていることをすべて踏まえて、エレガントな解決策を実装する」
-- シンプルで明白な修正にはこのプロセスをスキップする（過剰設計しない）
-- 提示する前に自分の作業に自問自答する
-
-### 6. 自律的なバグ修正
+### 5. 自律的なバグ修正
 
 - バグレポートを受けたら、手取り足取り教えてもらわずにそのまま修正する
 - ログ・エラー・失敗しているテストを見て、自分で解決する
 - ユーザーのコンテキスト切り替えをゼロにする
-- 言われなくても、失敗しているCIテストを修正しに行く
+- 自分の変更で落ちたCIテストは、言われなくても修正しに行く。ベースの時点で落ちているものは1行で報告し、直すなら別のPRにする
 
 ---
 
 ## タスク管理
 
-1. **まず計画を立てる**：チェック可能な項目として `tasks/todo.md` に計画を書く
-2. **計画を確認する**：実装を開始する前に確認する
-3. **進捗を記録する**：完了した項目を随時マークしていく
-4. **変更を説明する**：各ステップで高レベルのサマリーを提供する
-5. **結果をドキュメント化する**：`tasks/todo.md` にレビューセクションを追加する
-6. **学びを記録する**：修正を受けた後に `tasks/lessons.md` を更新する
+1. **まず計画を立てる**：チェック可能な項目として、セッションのタスク管理ツールに計画を書く
+2. **進捗を記録する**：完了した項目を随時マークしていく
+3. **変更を説明する**：各ステップで高レベルのサマリーを提供する
+4. **学びを記録する**：修正を受けたら「自己改善ループ」に従う
 
 ---
 
@@ -78,7 +66,7 @@ loaded on demand. Use the matching skill when the work calls for it:
 
 - **ios-development** — building/running/debugging the iOS app (SweetPad commands, required tools), data models and view structure
 - **web-admin-console** — working under `apps/web/`, `apps/docs/`, or `cloudflare/` (local dev, auth, Hono RPC, tests, Cloudflare deploy)
-- **tdd-testing** — writing tests / implementing features test-first (t-wada's TDD)
+- **tdd-testing** — writing or changing tests. Use its TDD steps only when the user asks for TDD or a failing test, or when a bug has an obvious, cheap local test target
 
 ## Development Flow
 
@@ -93,7 +81,6 @@ loaded on demand. Use the matching skill when the work calls for it:
 - **Code**: How (implementation details)
 - **Test code**: What (what is being tested)
 - **Commit log**: Why (reason for change)
-- **Code comments**: Why not (why other approaches weren't used)
 
 ### Format
 
