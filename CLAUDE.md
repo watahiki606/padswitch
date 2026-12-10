@@ -13,7 +13,6 @@ The repository also contains web apps under `apps/`: `apps/web/` (React SPA on C
 ### 1. 計画
 
 - 途中でうまくいかなくなったら、無理に進めずすぐに立ち止まって再計画する
-- 曖昧さを減らすため、実装前に詳細な仕様を書く
 
 ### 2. サブエージェント戦略
 
@@ -36,14 +35,7 @@ The repository also contains web apps under `apps/`: `apps/web/` (React SPA on C
 - 「スタッフエンジニアはこれを承認するか？」と自問する
 - テストを実行し、ログを確認し、正しく動作することを示す
 
-### 5. エレガントさを追求する（バランスよく）
-
-- 重要な変更をする前に「もっとエレガントな方法はないか？」と一度立ち止まる
-- ハック的な修正に感じたら「今知っていることをすべて踏まえて、エレガントな解決策を実装する」
-- シンプルで明白な修正にはこのプロセスをスキップする（過剰設計しない）
-- 提示する前に自分の作業に自問自答する
-
-### 6. 自律的なバグ修正
+### 5. 自律的なバグ修正
 
 - バグレポートを受けたら、手取り足取り教えてもらわずにそのまま修正する
 - ログ・エラー・失敗しているテストを見て、自分で解決する
@@ -74,7 +66,7 @@ loaded on demand. Use the matching skill when the work calls for it:
 
 - **ios-development** — building/running/debugging the iOS app (SweetPad commands, required tools), data models and view structure
 - **web-admin-console** — working under `apps/web/`, `apps/docs/`, or `cloudflare/` (local dev, auth, Hono RPC, tests, Cloudflare deploy)
-- **tdd-testing** — writing tests / implementing features test-first (t-wada's TDD)
+- **tdd-testing** — writing or changing tests. Use its TDD steps only when the user asks for TDD or a failing test, or when a bug has an obvious, cheap local test target
 
 ## Development Flow
 
