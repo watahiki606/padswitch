@@ -147,8 +147,6 @@ struct SettingsView: View {
 
     private var behaviorSection: some View {
         Section {
-            LabeledContent("切り替えホットキー", value: "⌥⌘T")
-
             Toggle("ログイン時にPadSwitchを起動", isOn: $launchAtLogin)
                 .onChange(of: launchAtLogin) { _, newValue in
                     do {
@@ -178,7 +176,7 @@ struct SettingsView: View {
         } header: {
             Text("ステップ3: 動作を確認する")
         } footer: {
-            Text("以後はメニューバーのアイコンをクリックするか、ホットキーで切り替えられます。")
+            Text("以後はメニューバーのアイコンから切り替えられます。")
         }
     }
 

@@ -24,12 +24,8 @@ final class AppState: ObservableObject {
     @Published var progressText: String?
 
     private var refreshTimer: Timer?
-    private var hotkey: Hotkey?
 
     init() {
-        hotkey = Hotkey { [weak self] in
-            Task { @MainActor in await self?.toggle() }
-        }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.refreshLocal() }
         }
