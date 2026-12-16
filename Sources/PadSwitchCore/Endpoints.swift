@@ -72,6 +72,8 @@ public struct SSHRemoteEndpoint: PadEndpoint {
 
     /// padswitch-cli status の「未接続」を表す終了コード(接続済みは 0)
     public static let statusDisconnectedExitCode: Int32 = 3
+    /// padswitch-cli が知らないコマンドを受け取ったときの終了コード
+    static let usageExitCode: Int32 = 2
 
     public init(host: String, user: String, keyPath: String) {
         self.host = host
@@ -96,6 +98,10 @@ public struct SSHRemoteEndpoint: PadEndpoint {
         // ssh 自体の失敗(認証・到達不可)は 255 を返す
         if result.exitCode == 255 {
             throw PadError.unreachable(result.stderrTrimmed.isEmpty ? "\(host) に接続できません" : result.stderrTrimmed)
+        }
+        // 相手の CLI は相手の PadSwitch が起動時に入れ替える。古いままだと新しいコマンドを知らない
+        if command.hasPrefix("cli "), result.exitCode == Self.usageExitCode {
+            throw PadError.commandFailed("\(host) の PadSwitch が古いため切り替えられません。\(host) の PadSwitch を最新版に更新して起動してから、もう一度試してください。")
         }
         return result
     }

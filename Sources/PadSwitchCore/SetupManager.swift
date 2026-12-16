@@ -94,9 +94,6 @@ public enum SetupManager {
     /// TCC の許可がない場合、ペアリング一覧はエラーではなく空で返るため、権限状態を明示的に確認する。
     public static func remoteCheck(_ remote: SSHRemoteEndpoint, deviceAddress: String?) async throws -> String {
         let result = try await remote.run("cli selfcheck", timeout: 15)
-        if result.exitCode == 2 {
-            throw PadError.commandFailed("相手Macのプログラムが古いバージョンです。③を再実行して更新してください。")
-        }
         guard result.exitCode == 0 else {
             throw PadError.commandFailed("相手Macでの確認に失敗しました。詳細: \(result.stderrTrimmed)")
         }
@@ -122,6 +119,34 @@ public enum SetupManager {
         }
         // ペアリングは切り替えのたびに受け取る側が自動で行うため、未登録で正常
         return "OK。相手MacでBluetoothを操作できます。"
+    }
+
+    /// 相手 Mac から SSH で実行される padswitch-cli の置き場所 (~/.padswitch)。
+    /// 相手側のセットアップ①で強制コマンド rc がここに置かれる。
+    public static var localCLIDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".padswitch", isDirectory: true)
+    }
+
+    /// この Mac の ~/.padswitch/padswitch-cli を、アプリに同梱した版と同じ中身にする。
+    /// 相手 Mac から切り替えるときはこの CLI が動くため、アプリだけ更新しても古いままだと修正が効かない。
+    /// rc がない(相手からセットアップされていない)ときは何もしない。書き換えたら true を返す。
+    @discardableResult
+    public static func installLocalCLI(from bundled: URL, into directory: URL = localCLIDirectory) throws -> Bool {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: directory.appendingPathComponent("rc").path) else { return false }
+        let target = directory.appendingPathComponent("padswitch-cli")
+        let data = try Data(contentsOf: bundled)
+        if fm.isExecutableFile(atPath: target.path), (try? Data(contentsOf: target)) == data { return false }
+
+        // 相手からの実行と重なっても壊れた CLI を掴ませないよう、別名で書いてから置き換える
+        let temp = directory.appendingPathComponent("padswitch-cli.app-update")
+        try data.write(to: temp)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: temp.path)
+        guard rename(temp.path, target.path) == 0 else {
+            try? fm.removeItem(at: temp)
+            throw PadError.commandFailed("CLIの更新に失敗しました: \(String(cString: strerror(errno)))")
+        }
+        return true
     }
 
     /// アプリバンドルに同梱された padswitch-cli の場所。
