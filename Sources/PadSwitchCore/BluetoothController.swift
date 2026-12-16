@@ -160,13 +160,20 @@ public enum BluetoothController {
     /// (または上限時間が経つ)まで待ってから返す。
     public static func release(_ address: String) throws {
         let device = try device(for: address)
+        // この Mac とペアリングしていなければ解除するものはなく、トラックパッドはすでに発見可能か
+        // 相手が持っている。ここで接続を試みると、発見可能なトラックパッドと新規ペアリングが成立し、
+        // それを解除し直すだけの数秒の回り道になる(実機ログで確認)。
+        guard device.isPaired() else {
+            Log.switch.notice("release: この Mac とはペアリングしていないため解除不要 \(address, privacy: .public)")
+            return
+        }
         if !device.isConnected() {
             _ = tryOpenConnection(device, within: 5)
         }
-        Log.switch.info("release: 解除開始 \(address, privacy: .public)")
+        Log.switch.notice("release: 解除開始 \(address, privacy: .public)")
         try unpair(device)
         let confirmed = waitUntilDisconnected(device, within: 3)
-        Log.switch.info("release: 切断確認 \(confirmed ? "済み" : "タイムアウト", privacy: .public)")
+        Log.switch.notice("release: 切断確認 \(confirmed ? "済み" : "タイムアウト", privacy: .public)")
     }
 
     static func waitUntilDisconnected(_ device: IOBluetoothDevice, within timeout: TimeInterval) -> Bool {

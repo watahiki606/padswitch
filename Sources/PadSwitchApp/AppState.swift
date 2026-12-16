@@ -24,15 +24,12 @@ final class AppState: ObservableObject {
     @Published var progressText: String?
 
     private var refreshTimer: Timer?
-    private var hotkey: Hotkey?
 
     init() {
-        hotkey = Hotkey { [weak self] in
-            Task { @MainActor in await self?.toggle() }
-        }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.refreshLocal() }
         }
+        installLocalCLI()
         Task { await refreshLocal() }
     }
 
@@ -125,6 +122,22 @@ final class AppState: ObservableObject {
                 location = connected ? .here : nil
             }
             notify("切り替えに失敗しました: \(lastError ?? "")")
+        }
+    }
+
+    // MARK: - 切り替え用プログラム(padswitch-cli)の更新
+
+    /// 相手 Mac から実行される、この Mac の ~/.padswitch/padswitch-cli を同梱版にそろえる。
+    /// 書き換えるのは各 Mac の自分の CLI だけにする。相手の CLI まで書き換えると、
+    /// 2台の版が違うときに起動のたびに上書きし合うため。
+    private func installLocalCLI() {
+        guard let cliURL = SetupManager.bundledCLIURL() else { return }
+        do {
+            if try SetupManager.installLocalCLI(from: cliURL) {
+                Log.switch.notice("この Mac の padswitch-cli を更新しました")
+            }
+        } catch {
+            Log.switch.error("この Mac の padswitch-cli を更新できませんでした: \(self.errorMessage(error), privacy: .public)")
         }
     }
 

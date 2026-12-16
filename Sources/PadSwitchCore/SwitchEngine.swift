@@ -41,7 +41,7 @@ public struct SwitchEngine: Sendable {
     }
 
     private func report(_ message: String) {
-        Log.switch.info("\(message, privacy: .public)")
+        Log.switch.notice("\(message, privacy: .public)")
         onProgress?(message)
     }
 
@@ -134,7 +134,7 @@ public struct SwitchEngine: Sendable {
             } catch {
                 lastError = error
             }
-            Log.switch.info("pairAndConnect: \(endpoint.label, privacy: .public) 試行\(attempt)失敗 - \(describe(lastError), privacy: .public)")
+            Log.switch.notice("pairAndConnect: \(endpoint.label, privacy: .public) 試行\(attempt)失敗 - \(describe(lastError), privacy: .public)")
             if attempt < connectRetries {
                 let delay = retryDelay * Double(attempt)
                 if delay > 0 {
